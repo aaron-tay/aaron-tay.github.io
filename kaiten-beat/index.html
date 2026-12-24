@@ -7,7 +7,12 @@
 <meta name="claude:search" content="A one-tap sushi conveyor belt rhythm party game for 1 to 4 players sharing one phone. Each player gets a corner of the screen and a plate colour, later two, and taps when their colour reaches the ring on the beat. Rounds last about 80 seconds and get faster, moving between city pop, festival and eurobeat rhythms each time a pickled ginger plate passes. Power-ups swap colours, reverse the belt, dim the lights or switch the music into 3/4, 5/4 or 7/8, a wasabi plate is a race where the closest tap wins and everyone else juggles two colours through a dizzy sung rhythm, and a bullet train brings bonus time and a cold drink gives an extra life to whoever taps closest. Drawn in a flat, inked 90s anime look. Local multiplayer minigame, last player standing. The final bill stacks up every plate each player ate. A menu opens a sound room with every track and a gallery of all the art.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Mochiy+Pop+One&display=swap">
+<link rel="stylesheet" href="fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#48225a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kaiten Beat">
 <style>
 /* One fixed cel-paint palette in both themes: ink, cream, coral + four plate colours */
 :root{color-scheme:light;--ink:#2b1238;--plum:#48225a;--cream:#fff3dc;--coral:#ff7d6b;--red:#ee3a36;--yel:#ffc021;--teal:#10b3a0;--ind:#5548dd}
@@ -69,7 +74,9 @@ h1{margin:0;text-align:center;font:400 clamp(44px,min(15vw,10vh),84px)/.95 "Dela
 
 <style>
 #more path+path,#more[aria-expanded=true] path:first-child{display:none}#more[aria-expanded=true] path+path{display:inline}
-#more{position:fixed;z-index:5;top:14px;right:14px;width:48px;height:48px;min-height:0;padding:0;display:grid;place-items:center}
+#full{position:fixed;top:14px;left:14px}#full.on path:first-child,#full:not(.on) path+path{display:none}
+#more{position:fixed;z-index:5;top:14px;right:14px}
+#more,#full{width:48px;height:48px;min-height:0;padding:0;display:grid;place-items:center}
 svg{width:22px;height:22px;fill:var(--ink)}
 .x{flex:none;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;box-shadow:0 3px 0 var(--ink)}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:4px solid var(--ink)}
@@ -95,6 +102,7 @@ figure canvas{position:static;display:block;width:100%;height:auto;aspect-ratio:
 .roll p{margin:0 0 10px;font-size:14px}
 figcaption small{display:block;font-size:13px;color:#6b4a78}
 </style>
+<button id="full" hidden aria-label="Full screen"><svg viewBox="0 0 20 20"><path d="M2 2h6v3H5v3H2zM12 2h6v6h-3V5h-3zM2 12h3v3h3v3H2zM15 12h3v6h-6v-3h3z"/><path d="M5 2h3v6H2V5h3zM12 2h3v3h3v3h-6zM2 12h6v6H5v-3H2zM12 12h6v3h-3v3h-3z"/></svg></button>
 <button id="more" aria-label="Menu" aria-expanded="false" aria-controls="extras"><svg viewBox="0 0 20 20"><path d="M2 3h16v3H2zM2 8.5h16v3H2zM2 14h16v3H2z"/><path d="M4 2 10 8l6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z"/></svg></button>
 <div id="extras" class="veil" hidden><div class="card" role="dialog" aria-label="Menu"><h2>Menu</h2><div id="from" role="group" aria-label="Starting round"><button id="fromDn" aria-label="Start a round earlier">&minus;</button><p>Start from<b id="fromN" aria-live="polite">Round 1</b></p><button id="fromUp" aria-label="Start a round later">+</button><small id="fromS"></small></div><button id="toRoom" class="go">Sound room</button><button id="toGallery" class="go">Gallery</button><button id="noExtras">Close</button></div></div>
 <div id="room" hidden><div id="sheet"><div class="bar"><h2>Sound room</h2><button class="x" id="roomX" aria-label="Close sound room"><svg viewBox="0 0 20 20"><path d="M4 2 10 8l6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z"/></svg></button></div><div class="roll" id="tracks"></div></div></div>
@@ -684,8 +692,16 @@ function from(n){
   G.from=clamp(n,1,LAST_START);$('fromN').textContent='Round '+G.from;$('fromS').textContent=newIn(G.from);$('fromDn').disabled=G.from===1;$('fromUp').disabled=G.from===LAST_START;
   $('how').textContent=G.from===1?'Tap when your coloured plate is in the pink ring.':'Starting from round '+G.from+'.';
 }
+// full screen hides the browser's address bar. Not offered where the browser can't, or where the game already runs as an installed app
+let canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled)&&!['standalone','fullscreen'].some(m=>matchMedia(`(display-mode:${m})`).matches);
+const isFull=()=>document.fullscreenElement||document.webkitFullscreenElement;
+async function toggleFull(){
+  const d=document,e=d.documentElement;
+  try{if(isFull())await(d.exitFullscreen||d.webkitExitFullscreen).call(d);else await(e.requestFullscreen||e.webkitRequestFullscreen).call(e,{navigationUI:'hide'})}
+  catch(x){canFull=false;$('full').hidden=true}   // refused here: take the button away rather than leave a dead one
+}
 function fold(open){$('extras').hidden=!open;$('more').setAttribute('aria-expanded',open)}   // the title-screen menu; its button stays on top and works both ways
-function show(id){fold(false);$('more').hidden=id!=='menu';for(const x of['menu','pause','over','extras','room','gallery'])$(x).hidden=x!==id;const h=$('hud');h.hidden=!(G.state==='play'||G.state==='join')||!!id;h.setAttribute('aria-label',G.state==='join'?'Back':'Pause');h.innerHTML=G.state==='join'?'<svg viewBox="0 0 20 20"><path d="M13 2 4 10l9 8z"/></svg>':'<svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg>'}
+function show(id){fold(false);$('more').hidden=id!=='menu';$('full').hidden=id!=='menu'||!canFull;for(const x of['menu','pause','over','extras','room','gallery'])$(x).hidden=x!==id;const h=$('hud');h.hidden=!(G.state==='play'||G.state==='join')||!!id;h.setAttribute('aria-label',G.state==='join'?'Back':'Pause');h.innerHTML=G.state==='join'?'<svg viewBox="0 0 20 20"><path d="M13 2 4 10l9 8z"/></svg>':'<svg viewBox="0 0 20 20"><path d="M4 2h4v16H4zM12 2h4v16h-4z"/></svg>'}
 function pause(){if(G.state!=='play'||G.froz!=null||G.endAt)return;G.froz=T();show('pause')}
 function resume(){
   audio();$('pause').hidden=true;$('hud').hidden=false;let k=3;const tok=G.res={};
@@ -1451,6 +1467,8 @@ function hang(){ // redraw only what is on screen, thirty times a second at most
     const c=f.k.getContext('2d');c.setTransform(D,0,0,D,0,0);c.globalAlpha=1;c.clearRect(0,0,w,h);c.lineJoin=c.lineCap='round';c.save();f.draw(c,w,h,t);c.restore();f.done=true}
 }
 addEventListener('resize',()=>{for(const f of frames)f.done=false});
+for(const n of['fullscreenchange','webkitfullscreenchange'])document.addEventListener(n,()=>{$('full').classList.toggle('on',!!isFull());$('full').setAttribute('aria-label',isFull()?'Leave full screen':'Full screen');size()});
+$('full').addEventListener('click',toggleFull);
 $('more').addEventListener('click',()=>fold($('extras').hidden));
 $('noExtras').addEventListener('click',()=>{fold(false);$('more').focus()});
 $('extras').addEventListener('click',e=>{if(e.target===$('extras'))fold(false)});
@@ -1496,5 +1514,6 @@ document.fonts?.load('20px "Dela Gothic One"').then(()=>Promise.all([document.fo
 frame();
 }
 </script>
+<script>if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
 </body>
 </html>
