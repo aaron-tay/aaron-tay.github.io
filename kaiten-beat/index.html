@@ -51,8 +51,9 @@ h1{margin:0;text-align:center;font:400 clamp(44px,min(15vw,10vh),84px)/.95 "Dela
 
 <style>
 #hud{position:fixed;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 3px 0 var(--ink);display:grid;place-items:center}
-#diff{position:fixed;transform:translate(-50%,-100%);display:grid;grid-template-columns:1fr 1fr;gap:6px}#diff[hidden]{display:none}#diff.tall{grid-template-columns:1fr}
-#diff button{margin:0;min-height:44px;padding:0 4px;font-size:15px;line-height:1.1;border-radius:14px;box-shadow:0 3px 0 var(--ink);touch-action:manipulation;background:var(--cream)}#diff.tall button{min-height:38px}#diff button[aria-pressed=true]{background:var(--yel)}
+#diff{position:fixed;transform:translate(-50%,-100%);display:grid;grid-template-columns:repeat(3,1fr);gap:5px}#diff[hidden]{display:none}
+#diff button{margin:0;min-height:50px;padding:0;display:grid;place-items:center;border-radius:14px;box-shadow:0 3px 0 var(--ink);touch-action:manipulation;background:var(--cream)}#diff button[aria-pressed=true]{background:var(--yel)}
+#ovB canvas,#fromH canvas{vertical-align:-6px;margin-right:6px}
 #hud svg{width:20px;height:20px;fill:var(--ink)}
 .veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(43,18,56,.62)}
 .card{width:min(100%,340px);background:var(--cream);border:4px solid var(--ink);border-radius:22px;box-shadow:0 8px 0 var(--ink);padding:20px;text-align:center}
@@ -72,7 +73,7 @@ h1{margin:0;text-align:center;font:400 clamp(44px,min(15vw,10vh),84px)/.95 "Dela
 #rank b{display:block;font:400 clamp(17px,5vw,26px)/1.2 "Dela Gothic One",sans-serif}
 </style>
 <button id="hud" hidden aria-label="Pause"></button>
-<div id="diff" role="group" aria-label="Difficulty" hidden><button data-hard="">Normal</button><button data-hard="1">Hard</button></div>
+<div id="diff" role="group" aria-label="Difficulty" hidden><button data-mode="ume" aria-label="Ume, easy"></button><button data-mode="take" aria-label="Take, hard"></button><button data-mode="matsu" aria-label="Matsu, hardest"></button></div>
 <div id="pause" class="veil" hidden><div class="card"><h2>Paused</h2><p>The belt is on a tea break.</p><button id="resume" class="go">Resume</button><button id="quit">Quit to start</button></div></div>
 <div id="over" class="veil" hidden><div class="card"><h2 id="ovT"></h2><p id="ovS"></p><p id="ovB" hidden></p><canvas id="pile" aria-hidden="true"></canvas><ol id="rank"></ol><button id="again" class="go">Play again</button><button id="change">Change players</button></div></div>
 
@@ -139,7 +140,7 @@ const SYL=[[0,'op','o',.35],[.75,'pup','u',.4],[1.5,'puun','u',1.2],[3,'chi','i'
 
 /* ---------- state and clock ---------- */
 let W=0,H=0,D=1,L={}, bg=null, sprites=new Map(), solo=0;
-const G={state:'menu',from:1,hard:false,n:0,P:[],plates:[],fx:[],segs:[],mv:null,round:null,cur:0,off:0,froz:null,parts:[],mood:'idle',moodT:0,ban:null,dark:null,candle:null,bag:[],nextUp:0,phrase:null,shake:0,endAt:0,secs:[],pops:[],lastPow:-99,manga:null,lb:0};
+const G={state:'menu',from:1,mode:'ume',n:0,P:[],plates:[],fx:[],segs:[],mv:null,round:null,cur:0,off:0,froz:null,parts:[],mood:'idle',moodT:0,ban:null,dark:null,candle:null,bag:[],nextUp:0,phrase:null,shake:0,endAt:0,secs:[],pops:[],lastPow:-99,manga:null,lb:0};
 const now=()=>performance.now()/1000;
 const T=()=>G.froz??now()-G.off;
 const seg=(b)=>{let s=G.segs[0];for(const q of G.segs)if(q.b<=b)s=q;return s};
@@ -730,7 +731,7 @@ function colours(b){
   return c;
 }
 // how many dishes arrive each round; the newest turn up often
-const ARRIVE=[6,6,3,3,3,3,3,3], menuBy=r=>ARRIVE.slice(0,r).reduce((a,b)=>a+b,0), arrives=i=>{let r=1;while(r<ARRIVE.length&&i>=menuBy(r))r++;return r};
+const ARRIVE=[6,6,3,3,4,4,3,3], menuBy=r=>ARRIVE.slice(0,r).reduce((a,b)=>a+b,0), arrives=i=>{let r=1;while(r<ARRIVE.length&&i>=menuBy(r))r++;return r};
 function dish(){const r=G.round?.n||1,n=Math.min(SUSHI.length,menuBy(r)),k=ARRIVE[Math.min(r,ARRIVE.length)-1];return r>1&&Math.random()<.4?n-1-ri(k):ri(n)}
 function put(hit,power,born,cols){
   const m=G.mv;G.plates.push({hit,x:m.X0+m.dir*(ease(hit)-m.from),cols:[...(cols||colours(hit))].sort((a,b)=>a-b),kind:dish(),power,taps:{},born:born??null,eaten:false,done:false});
@@ -855,15 +856,18 @@ function newIn(r){
   for(const k in FIRST)if(FIRST[k]===r)a.push(SPECIAL[k][0].toLowerCase());
   if(r===TROUBLE)a.push('double trouble');
   for(const m of METERS)if(m.from===r&&r>FIRST.beat)a.push(m.name+' time');
-  if(Object.values(TRACKS).flat().some(t=>t.from===r))a.push('full band');
+  if(Object.values(TRACKS).flat().some(t=>t.from===r&&!t.live))a.push('full band');
   if(menuBy(r)>menuBy(r-1)&&r<=ARRIVE.length)a.push(ARRIVE[r-1]+' new dishes');
+  if(r===ENDLESS)a.push('music made up live');
   return a.length?'New: '+a.join(', '):'Top speed from here on';
 }
-/* difficulty: every rule in the game goes by G.round.n, the level. Hard plays round 1 at level HARD and climbs from there, so what players see is the level less the head start */
-const HARD=5, lead=()=>G.hard?HARD-1:0, level=()=>G.from+lead(), shown=n=>n-lead();
-function setHard(v){G.hard=v;for(const d of document.querySelectorAll('#diff button'))d.setAttribute('aria-pressed',!!d.dataset.hard===v);from(G.from)}
+/* difficulty: every rule in the game goes by G.round.n, the level. A mode plays round 1 at its own level and climbs from there, so what players see is the level less the head start.
+   Named like the grades of a sushi set (plum, bamboo, pine) and shown by picture; `key` keeps scores saved before the modes had these names */
+const MODES={ume:{name:'Ume',note:'Easy',level:1,key:''},take:{name:'Take',note:'Hard. Starts like round 5',level:5,key:'-hard'},matsu:{name:'Matsu',note:'Hardest. Starts like round 10',level:10,key:'-matsu'}};
+const headStart=()=>MODES[G.mode].level-1, level=()=>G.from+headStart(), shown=n=>n-headStart();
+function setMode(m){G.mode=m;for(const d of document.querySelectorAll('#diff button'))d.setAttribute('aria-pressed',d.dataset.mode===m);from(G.from)}
 function from(n){
-  G.from=clamp(n,1,LAST_START);$('fromN').textContent='Round '+G.from;$('fromS').textContent=newIn(level());$('fromH').textContent=high()?(G.hard?'Hard high score ':'High score ')+high().toLocaleString('en'):'No high score yet';$('fromDn').disabled=G.from===1;$('fromUp').disabled=G.from===LAST_START;
+  G.from=clamp(n,1,LAST_START);$('fromN').textContent='Round '+G.from;$('fromS').textContent=newIn(level());$('fromH').textContent=high()?'High score '+high().toLocaleString('en'):'No high score yet';$('fromH').prepend(motif(G.mode,22));$('fromDn').disabled=G.from===1;$('fromUp').disabled=G.from===LAST_START;
   $('how').textContent=G.from===1?'Tap when your coloured plate is in the pink ring.':'Starting from round '+G.from+'.';
 }
 // full screen hides the browser's address bar. Not offered where the browser can't, or where the game already runs as an installed app
@@ -895,20 +899,20 @@ function mark(){
   const a=alive();if(G.endAt)return;
   if(G.n===1?a.length===0:a.length<=1)G.endAt=T()+1.6;
 }
-/* high score: the best any one player has managed on this phone, kept separately for Normal and Hard, and for each starting round */
+/* high score: the best any one player has managed on this phone, kept separately for each mode and for each starting round */
 const highs={};
-const highKey=()=>'kaiten-best'+(G.hard?'-hard':'')+(G.from>1?'-from-'+G.from:'');
+const highKey=()=>'kaiten-best'+MODES[G.mode].key+(G.from>1?'-from-'+G.from:'');
 function high(){const k=highKey();if(!(k in highs)){highs[k]=0;try{highs[k]=+localStorage.getItem(k)||0}catch(e){}}return highs[k]}
 function setHigh(v){const k=highKey();highs[k]=v;try{localStorage.setItem(k,v)}catch(e){}}   // still shown until the page closes if it can't be saved
-const highName=()=>(G.hard?'Hard high score':'High score')+(G.from>1?' from round '+G.from+':':'');
+const highName=()=>'High score'+(G.from>1?' from round '+G.from+':':'');
 function finish(){
   G.state='over';
   const P=[...G.P].sort((a,b)=>(b.lives>0)-(a.lives>0)||(b.outT||1e9)-(a.outT||1e9)&&Math.abs((b.outT||1e9)-(a.outT||1e9))>.05&&(b.outT||1e9)-(a.outT||1e9)||b.score-a.score),w=P[0];
   let sub;
   const top=Math.max(...G.P.map(p=>p.score)),old=high(),rec=top>old;if(rec)setHigh(top);
-  $('ovB').hidden=!high();$('ovB').classList.toggle('new',rec);$('ovB').innerHTML=(rec?(G.hard?'New Hard high score':'New high score'):highName())+` <b>${high().toLocaleString('en')}</b>`;
-  if(G.n===1){$('ovT').textContent='Belt stopped';sub=`You reached round ${shown(G.round.n)}${G.hard?' on Hard':''}.`}
-  else{$('ovT').textContent=names(w)+(w.cs.length>1?' win!':' wins!');const t=[...G.P].sort((a,b)=>b.score-a.score)[0];sub=`Last one standing in round ${shown(G.round.n)}${G.hard?' on Hard':''}. `+(t===w?'Top score too.':`${names(t)} had the top score.`)}
+  $('ovB').hidden=!high();$('ovB').classList.toggle('new',rec);$('ovB').innerHTML=(rec?'New high score':highName())+` <b>${high().toLocaleString('en')}</b>`;$('ovB').prepend(motif(G.mode,24));
+  if(G.n===1){$('ovT').textContent='Belt stopped';sub=`You reached round ${shown(G.round.n)}.`}
+  else{$('ovT').textContent=names(w)+(w.cs.length>1?' win!':' wins!');const t=[...G.P].sort((a,b)=>b.score-a.score)[0];sub=`Last one standing in round ${shown(G.round.n)}. `+(t===w?'Top score too.':`${names(t)} had the top score.`)}
   $('ovS').textContent=sub;
   $('rank').innerHTML=P.map(p=>`<li style="background:${p.cs.length>1?`linear-gradient(100deg,${COL[p.cs[0]]} 50%,${COL[p.cs[1]]} 50%)`:COL[p.cs[0]]}"><b style="font-size:${Math.min(26,Math.floor((Math.min(innerWidth-32,460)-48)/P.length/(String(p.score).length*.86+.9)))}px">${p.score}</b><span>0 plates</span></li>`).join('');
   const max=Math.max(1,...P.map(p=>p.plates.length));show('over');G.pile={P,max,t:now()+.35,dur:calm?0:clamp(max*.035,.9,3),shown:0};
@@ -1072,7 +1076,7 @@ function size(){
   L=geo(m,z);
   sprites.clear();paintBg();
   const h=$('hud');h.style.left=L.cx+'px';h.style.top=(L.cy-L.bh/2+L.band/2+28)+'px';
-  const d=$('diff'),room=L.bw-L.band-22,tall=room<140;d.classList.toggle('tall',tall);d.style.left=L.cx+'px';d.style.top=(L.cy+L.bh/2-L.band/2-11)+'px';d.style.width=Math.min(tall?96:190,room)+'px';
+  const d=$('diff');d.style.left=L.cx+'px';d.style.top=(L.cy+L.bh/2-L.band/2-11)+'px';d.style.width=clamp(L.bw-L.band-16,146,186)+'px';
 }
 // the belt: a rounded rectangle that fits in the middle region m
 function geo(m,z=[]){
@@ -1132,7 +1136,7 @@ function paintBg(){
   });
 }
 // names for the gallery, in the same order as SUSHI below. Add a name when you add a dish
-const DISH=['Salmon','Tuna','Egg','Salmon roll','Salmon roe','Rice ball','Prawn','Eel','Hand roll','Salmon sashimi','Tuna sashimi','Sashimi platter','Inside-out roll','Takoyaki','Lobster salad','Ramen','Custard pudding','Gyoza','Taiyaki','Tempura prawn','Ice cream','Squid','Tako','Snapper','Shimesaba','Aburi salmon','Corn gunkan','Squid and okra','Beef tataki','Karaage chicken'];
+const DISH=['Salmon','Tuna','Egg','Salmon roll','Salmon roe','Rice ball','Prawn','Eel','Hand roll','Salmon sashimi','Tuna sashimi','Sashimi platter','Inside-out roll','Takoyaki','Lobster salad','Ramen','Custard pudding','Gyoza','Taiyaki','Tempura prawn','Ice cream','Yakitori','Squid','Tako','Snapper','Scallop','Shimesaba','Aburi salmon','Corn gunkan','Squid and okra','Beef tataki','Karaage chicken'];
 /* sushi, drawn in a 100-unit box: flat base, one hard shadow, one light edge, ink line */
 const SUSHI=[
   (c)=>nigiri(c,'#ff8a4c','#e85f35','#ffd0a0'),   // salmon
@@ -1164,11 +1168,18 @@ const SUSHI=[
   (c)=>{ink(c,'M24-20L42-30 44-12 34-8Z','#ff6f4a',4);ink(c,'M-36 14C-44 4-32-4-26-4C-26-16-12-18-7-13C-4-26 12-27 16-19C26-28 38-16 30-8C32 4 18 8 12 6C8 18-6 20-11 15C-16 26-32 24-36 14Z','#ffc75a');c.strokeStyle='#e08a24';c.lineWidth=3.5;c.beginPath();for(const[x,y]of[[-24,6],[-10,-1],[4,-8],[17,-12],[-15,10],[2,4]]){c.moveTo(x-4,y+3);c.lineTo(x+3,y-3)}c.stroke()}, // tempura
   (c)=>{ink(c,'M10-34L26-46 31-41 17-26Z','#e0a04a',3.5);dot(c,0,-24,14,'#ff9dbf',5);dot(c,-14,-12,15,'#8fc46a',5);dot(c,14,-12,15,'#fff3dc',5); // scoops first, so the cup stands in front of them
     ink(c,'M-10 24H10L15 35H-15Z','#e94f8a',4);ink(c,'M-34-9Q0 0 34-9C33 32-33 32-34-9Z','#e94f8a');c.strokeStyle='#fffaf0';c.lineWidth=4;c.beginPath();c.moveTo(-24,5);c.quadraticCurveTo(-21,14,-13,18);c.stroke()}, // ice cream
+  (c)=>{for(const[x,y]of[[-9,-13],[9,13]]){c.save();c.translate(x,y);c.rotate(-.5);c.lineCap='round';for(const[f,w]of[[INK,9],['#e6bd7c',4]]){c.strokeStyle=f;c.lineWidth=w;c.beginPath();c.moveTo(-45,0);c.lineTo(37,0);c.stroke()} // skewer first, pieces threaded over it
+      for(const q of[-24.5,1.5,28]){c.save();c.translate(q,0);c.scale(.9,1);ink(c,'M-8-9C-4-13 6-12 9-8C11-3 10 5 8 9C3 13-6 12-9 8C-11 3-11-4-8-9Z','#c4672a',4);c.fillStyle='#8a3d16';c.beginPath();c.ellipse(1,6,6,3,0,0,TAU);c.fill();c.fillStyle='#f3a94f';c.beginPath();c.ellipse(-1.5,-5.5,4.6,2.4,-.2,0,TAU);c.fill();c.restore()}
+      for(const q of[-11.5,14.5]){c.fillStyle='#8fd14f';c.strokeStyle=INK;c.lineWidth=4;rr(c,q-5,-10,10,20,3.5);c.fill();c.stroke();c.strokeStyle='#e4f7b8';c.lineWidth=2.4;c.beginPath();c.moveTo(q-1,-5);c.lineTo(q-1,5);c.stroke()}c.restore()}}, // yakitori: glazed chicken and spring onion
   // round 6
   (c)=>{ink(c,'M-40 4C-46 14-40 24-30 22L30 22C42 24 46 12 40 2Z','#6fbf4f',4);nigiri(c,'#fbf8ff','#d5cdf0','#fbf8ff');onTop(c,()=>{c.strokeStyle='#b9aee0';c.lineWidth=2.6;c.beginPath();for(let x=-50;x<60;x+=11){c.moveTo(x,-34);c.lineTo(x+22,14);c.moveTo(x+14,-34);c.lineTo(x-12,14)}c.stroke()})}, // ika: scored squid on a shiso leaf
   (c)=>{nigiri(c,'#fff4ee','#f3cfc9','#fff4ee');onTop(c,()=>{band(c,'#b23560',13);c.strokeStyle='#e0668a';c.lineWidth=3;c.beginPath();c.moveTo(-31,-6);c.bezierCurveTo(-20,-27,16,-29,30,-13);c.stroke()});for(const[x,y]of[[-25,-3],[-13,-9],[1,-11],[15,-8],[27,-2]])dot(c,x,y,4.6,'#fffaf0',2.8)}, // tako: purple skin and suckers
   (c)=>{nigiri(c,'#fff0ea','#ffc4bf','#ffb3b0');onTop(c,()=>{band(c,'#f0566a',8);c.strokeStyle='#ff9ba0';c.lineWidth=3.4;c.beginPath();for(const x of[-22,-9,4,17]){c.moveTo(x,-20);c.quadraticCurveTo(x+9,-10,x+4,4)}c.stroke()});ink(c,'M-3-16C-10-22-9-28-3-26C-2-30 4-30 4-25C10-26 9-20 3-16Z','#8fd14f',3)}, // snapper with a sprig
-  // round 5
+  (c)=>{ink(c,'M-13 25L-19 37H19L13 25Z','#f08a5f',4.5);ink(c,'M-15 29C-34 18-47-1-42-14C-38-22-31-22-28-19C-28-31-17-35-12-29C-9-39 9-39 12-29C17-35 28-31 28-19C31-22 38-22 42-14C47-1 34 18 15 29C6 34-6 34-15 29Z','#ffb48c'); // fan shell
+    c.strokeStyle='#e0764a';c.lineWidth=3.2;c.beginPath();for(const[x,y]of[[-34,-13],[-20,-23],[0,-29],[20,-23],[34,-13]]){c.moveTo(x*.2,26);c.quadraticCurveTo(x*.8,8,x,y)}c.stroke();
+    ink(c,'M-23 5C-27-6-15-19 1-19C17-19 27-8 23 4C22 15 11 21 0 21C-11 21-21 15-23 5Z','#ffe9c0',4.5);c.fillStyle='#f0cf98';c.beginPath();c.moveTo(-20,9);c.quadraticCurveTo(0,20,20,8);c.quadraticCurveTo(12,18,0,18.5);c.quadraticCurveTo(-13,18,-20,9);c.fill(); // the scallop
+    c.fillStyle='#fffaf0';c.beginPath();c.ellipse(0,-4,17,10.5,0,0,TAU);c.fill();c.strokeStyle='#c98b45';c.lineWidth=3;c.beginPath();for(const q of[-8,0,8]){c.moveTo(q-5,-5);c.lineTo(q+3,5)}c.stroke();c.save();c.translate(8,-14);c.rotate(.5);ink(c,'M-6-5H7V6H-6Z','#ffd95e',3.2);c.restore()}, // scallop grilled in its shell
+  // round 7
   (c)=>{nigiri(c,'#ffc9bd','#ec948c','#ffe3db');onTop(c,()=>{band(c,'#a9cfe8',17);c.strokeStyle='#2f6f9e';c.lineWidth=4;c.beginPath();for(const x of[-27,-16,-4,8,20,30]){c.moveTo(x-2,-34);c.lineTo(x+3,-22);c.lineTo(x-1,-13)}c.stroke();c.strokeStyle='#fff';c.lineWidth=2.6;c.beginPath();c.moveTo(-30,-8);c.bezierCurveTo(-18,-24,16,-25,31,-10);c.stroke()});dot(c,2,-25,6,'#ffe9a8',3);dot(c,-3,-30,3,'#6fbf4f',2);dot(c,7,-30,3,'#6fbf4f',2)}, // shimesaba: silver-blue skin, ginger and spring onion
   (c)=>{nigiri(c,'#ffae78','#ee8248','#ffd6b0');onTop(c,()=>{c.fillStyle='#8a4a22';for(const[x,y,a]of[[-23,-10,-.7],[-8,-19,-.3],[9,-20,.1],[25,-12,.5]]){c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.ellipse(0,0,8,3.4,0,0,TAU);c.fill();c.restore()}});for(const[w,f]of[[7.5,INK],[4,'#fffaf0']]){c.strokeStyle=f;c.lineWidth=w;c.beginPath();c.moveTo(-28,-2);[[-19,-14],[-11,-3],[-1,-16],[8,-5],[17,-15],[25,-4]].forEach(p=>c.lineTo(...p));c.stroke()}}, // aburi salmon: torch marks and a mayo zigzag
   (c)=>{gunkan(c);c.save();c.translate(0,1);c.scale(.93,.86);ink(c,'M-33-3C-41-12-33-23-26-22C-24-32-10-37-3-32C5-39 20-35 23-27C33-28 40-13 33-3C22 5-22 5-33-3Z','#fff6d6',4.5); // creamy mayo
@@ -1424,14 +1435,15 @@ function frame(){
   const busy=G.state==='play'&&G.ban&&b>G.ban.at&&b<G.ban.at+G.ban.len;$('hud').style.visibility=busy?'hidden':'';if(G.state==='join')$('diff').style.visibility=G.endAt?'hidden':'';
   if(G.cd)for(const r of L.both?[0,PI]:[0]){g.save();g.translate(L.cx,L.cy);g.rotate(r);txt(g,G.cd,0,L.both?46:0,90,CREAM,.16,BIG);g.restore()}
 }
-function candles(b,t,dim){ // everything between the players goes dark; a candle in each corner of the room
-  const m=L.m,u=L.r*.5,fl=i=>calm?1:1+.07*Math.sin(t*9+i*2)+.04*Math.sin(t*23+i);
-  g.fillStyle=`rgba(24,9,34,${.955*dim})`;g.fillRect(m.x-9,m.y-9,m.w+18,m.h+18);
-  if(dim>.5){g.globalAlpha=.16*dim;g.strokeStyle='#ffb347';g.lineWidth=3;g.beginPath();g.arc(L.hx,L.hy,L.r*1.22+4,0,TAU);g.stroke();g.globalAlpha=1}   // just enough to find the ring
-  const inn=clamp((b-G.candle.from+1.5)*1.5,0,1)*clamp((G.candle.to-b)*2,0,1);
-  for(let i=0;i<4;i++){const x=i%2?m.x+m.w-u*.8:m.x+u*.8,y=i>1?m.y+m.h-u*1.05:m.y+u*1.15,R=u*(1.75+(1-dim)*1.1)*fl(i);
-    g.globalAlpha=.3*inn;g.fillStyle='#ff9a3c';g.beginPath();g.arc(x,y,R,0,TAU);g.fill();g.globalAlpha=.4*inn;g.fillStyle='#ffd36a';g.beginPath();g.arc(x,y-u*.3,R*.6,0,TAU);g.fill();g.globalAlpha=inn;
-    g.save();g.translate(x,y);candle(g,u/42*(1+(1-dim)*.12),calm?0:t+i*3);g.restore()}
+function candles(b,t,dim){ // the room goes dark except around the four candles, which light the bends of the belt: you see a plate there, lose it, and have to remember it at the ring
+  const m=L.m,u=L.r*.5,fl=i=>calm?1:1+.035*Math.sin(t*9+i*2)+.02*Math.sin(t*23+i);
+  if(L.lit!==m){L.lit=m;L.wicks=[0,1,2,3].map(i=>{const x=i%2?m.x+m.w-u*.8:m.x+u*.8,y=i>1?m.y+m.h-u*1.05:m.y+u*1.15;let near=1e9;for(let d=-HALF;d<=HALF;d+=.2){const p=at(d);near=Math.min(near,Math.hypot(p.x-x,p.y-y))}return{x,y,near}})}   // how far each candle is from the belt
+  const inn=clamp((b-G.candle.from+1.5)*1.5,0,1)*clamp((G.candle.to-b)*2,0,1),cap=Math.min(m.w,m.h)*.47,pool=(q,i,k)=>Math.min(cap,q.near+L.band*k)*fl(i)*(1+.25*(1-dim));
+  g.save();g.beginPath();g.rect(m.x-9,m.y-9,m.w+18,m.h+18);g.clip();
+  g.fillStyle=`rgba(24,9,34,${.45*dim})`;for(const k of[.12,.36,.6]){g.beginPath();g.rect(m.x-9,m.y-9,m.w+18,m.h+18);L.wicks.forEach((q,i)=>{const R=pool(q,i,k);g.moveTo(q.x+R,q.y);g.arc(q.x,q.y,R,0,TAU,true)});g.fill()}   // three flat steps from dark to light
+  L.wicks.forEach((q,i)=>{for(const[k,a]of[[.36,.08],[.12,.12]]){g.globalAlpha=a*inn;g.fillStyle='#ff9a3c';g.beginPath();g.arc(q.x,q.y,pool(q,i,k),0,TAU);g.fill()}});g.globalAlpha=1;g.restore();
+  if(dim>.5){g.globalAlpha=.3*dim;g.strokeStyle='#ffb347';g.lineWidth=3;g.beginPath();g.arc(L.hx,L.hy,L.r*1.22+4,0,TAU);g.stroke();g.globalAlpha=1}   // just enough to find the ring
+  L.wicks.forEach((q,i)=>{const R=u*(1.6+(1-dim)*.8)*fl(i);g.globalAlpha=.4*inn;g.fillStyle='#ffd36a';g.beginPath();g.arc(q.x,q.y-u*.3,R*.7,0,TAU);g.fill();g.globalAlpha=inn;g.save();g.translate(q.x,q.y);candle(g,u/42*(1+(1-dim)*.12),calm?0:t+i*3);g.restore()});
   g.globalAlpha=1;
 }
 function curtain(b){
@@ -1442,13 +1454,26 @@ function curtain(b){
   g.fillStyle='#fffaf0';g.beginPath();g.arc(x,L.cy,Math.min(w,h)*.27,0,TAU);g.fill();g.stroke();txt(g,'寿',x,L.cy+1,Math.min(w,h)*.34,INK,0,BIG);
 }
 function highTag(){ // title screen: the score to beat, on the chef's counter where the round goes during play
-  const s=(G.hard?'Hard high score ':'High score ')+high().toLocaleString('en'),y=L.cy+L.bh/2-L.band/2-20,mx=L.bw-L.band-34;g.font='15px "Mochiy Pop One"';const px=Math.min(15,15*(mx-22)/g.measureText(s).width),w=g.measureText(s).width*px/15+24;
-  g.fillStyle=COL[1];g.strokeStyle=INK;g.lineWidth=3;rr(g,L.cx-w/2,y-15,w,30,15);g.fill();g.stroke();txt(g,s,L.cx,y+1,px,INK,0);
+  const s='High score '+high().toLocaleString('en'),y=L.cy+L.bh/2-L.band/2-20,mx=L.bw-L.band-34;g.font='15px "Mochiy Pop One"';const px=Math.min(15,15*(mx-44)/g.measureText(s).width),tw=g.measureText(s).width*px/15,w=tw+48;
+  g.fillStyle=COL[1];g.strokeStyle=INK;g.lineWidth=3;rr(g,L.cx-w/2,y-15,w,30,15);g.fill();g.stroke();g.save();g.translate(L.cx-w/2+19,y);g.scale(.24,.24);MOTIF[G.mode](g);g.restore();txt(g,s,L.cx+11,y+1,px,INK,0);
 }
 function roundTag(b){
   const R=G.round,soon=R.end-b<8,k=clamp((b-R.S)/(R.end-R.S),0,1),y=L.cy+L.bh/2-L.band/2-30,w=Math.min(118,(L.bw-L.band)*.62);
   g.fillStyle=CREAM;g.strokeStyle=INK;g.lineWidth=3;rr(g,L.cx-w/2,y-15,w,30,15);g.fill();g.save();g.clip();g.fillStyle=COL[1];g.fillRect(L.cx-w/2,y-15,w*k,30);g.restore();g.stroke();const se=secAt(b),nm=!soon&&se&&b>=R.S+6&&b-se.b<(se.b===R.S?14:7);if(nm){g.fillStyle=GROOVE[se.id].rays[1];rr(g,L.cx-w/2,y-15,w,30,15);g.fill();g.stroke()}const s=nm?(se.mt?se.mt.name+' time':se.id==='bonus'?GROOVE.bonus.name:se.tr.tag&&R.n===FULL&&se.b===R.S?se.tr.tag:se.tr.live?'Made up live':(se.tr.of||se.tr).name):G.pace&&b>G.pace.from&&b<G.pace.to?(G.pace.k==='fast'?'Fast!':'Slow...'):soon?'Round '+shown(R.n+1)+' next!':'Round '+shown(R.n);g.font='15px "Mochiy Pop One"';txt(g,s,L.cx,y+1,Math.min(15,15*(w-16)/g.measureText(s).width),nm?CREAM:INK,nm?.18:0);
 }
+/* difficulty motifs, drawn about 90 units across: plum blossom, bamboo, pine */
+const MOTIF={
+  ume(c){c.lineJoin=c.lineCap='round';for(const pass of[0,1])for(let i=0;i<5;i++){const a=-PI/2+i*TAU/5;c.beginPath();c.arc(Math.cos(a)*23,Math.sin(a)*23,17.5,0,TAU);if(pass){c.fillStyle='#ff7fae';c.fill()}else{c.strokeStyle=INK;c.lineWidth=10;c.stroke()}}
+    c.fillStyle='#ffc2d8';for(let i=0;i<5;i++){const a=-PI/2+i*TAU/5;c.beginPath();c.arc(Math.cos(a-.16)*30,Math.sin(a-.16)*30,5,0,TAU);c.fill()}
+    c.strokeStyle=INK;c.lineWidth=3;for(let i=0;i<5;i++){const a=-PI/2+(i+.5)*TAU/5;c.beginPath();c.moveTo(Math.cos(a)*10,Math.sin(a)*10);c.lineTo(Math.cos(a)*22,Math.sin(a)*22);c.stroke()}dot(c,0,0,9,'#ffc021',4)},
+  take(c){c.lineJoin=c.lineCap='round';for(const[x,y,a,k]of[[15,-15,.55,1],[17,-13,1.35,.95],[-13,12,-2.0,.95],[-14,14,-2.85,.85]]){c.save();c.translate(x,y);c.rotate(a);c.scale(k,k);ink(c,'M0 0C-9-10-9-22 0-36C9-22 9-10 0 0Z','#2f9e57',5);c.restore()}
+    for(const[y,h]of[[-45,27],[-16,29],[15,29]]){ink(c,`M-9 ${y}Q0 ${y+4} 9 ${y}L8 ${y+h/2}L10 ${y+h}Q0 ${y+h+4}-10 ${y+h}L-8 ${y+h/2}Z`,'#8fd14f',5);c.strokeStyle='#dcf5a0';c.lineWidth=3.5;c.beginPath();c.moveTo(-3,y+8);c.lineTo(-3,y+h-7);c.stroke()}},
+  matsu(c){c.lineJoin=c.lineCap='round';c.save();c.translate(-2,0);c.scale(1.06,1.06);ink(c,'M-26 43C-22 26-8 22 2 12C10 4 12-4 10-16L20-16C24 0 18 12 8 20C-4 28-8 32-8 43Z','#a8643c',5); // the old windswept pine of Noh stages and folding screens
+    for(const[x,y,w,h,n]of[[-20,10,24,20,5],[16,-10,28,27,5],[26,24,17,14,4]]){ // a scalloped clump, flat underneath, needles fanning up
+      c.save();c.translate(x,y);const at=i=>[-Math.cos(i*PI/n),-Math.sin(i*PI/n)];c.beginPath();c.moveTo(-w,0);for(let i=0;i<n;i++){const[u,v]=at(i+.5),[d,e]=at(i+1);c.quadraticCurveTo(u*w*1.42,v*h*1.42,d*w,e*h)}c.quadraticCurveTo(0,h*.22,-w,0);c.closePath();c.fillStyle='#177a54';c.fill();c.strokeStyle=INK;c.lineWidth=5;c.stroke();
+      c.strokeStyle='#5cc77f';c.lineWidth=3;c.beginPath();for(let i=0;i<n;i++){const[u,v]=at(i+.5);c.moveTo(u*w*.3,v*h*.3-1);c.lineTo(u*w*.82,v*h*.82-1)}c.stroke();c.restore()}c.restore()}
+};
+function motif(k,px){const e=document.createElement('canvas'),d=Math.min(3,Math.max(2,devicePixelRatio||1)),c=e.getContext('2d');e.width=e.height=px*d;e.style.width=e.style.height=px+'px';e.style.position='static';e.style.display='inline-block';e.setAttribute('aria-hidden','true');c.translate(px*d/2,px*d/2);c.scale(px*d/104,px*d/104);MOTIF[k](c);return e}
 function hint(){ // chef's window before a game: the difficulty buttons sit here, so words only appear when there's something to add
   const go=!!G.endAt,s=go?'Here we go!':G.from!==1?'From round '+G.from:'';
   if(s)txt(g,s,L.cx,L.cy+L.bh/2-L.band/2-(go?30:$('diff').offsetHeight+27),16,CREAM);
@@ -1658,7 +1683,7 @@ $('tracks').addEventListener('click',e=>{
   if(b.dataset.s){audio();const[k,i]=b.dataset.s.split(':'),d=(DEMO[k]||[[k]])[i];SND[k](...d.slice(1))}
 });
 const MOODS={idle:'Ready',happy:'Delighted',shock:'Shocked',silly:'Dizzy',fierce:'Fired up',gloom:'Spooked',spicy:'Too much wasabi',sleepy:'Half asleep'};
-const SPECIAL={...Object.fromEntries(Object.entries(DRINK).map(([k,n])=>[k,[n,'Closest tap gains a life']])),drink:['Extra life',''],gari:['Ginger','Changes the melody'],wasabi:['Wasabi','Closest tap wins'],swap:['Colour swap','New colours for all'],rev:['Reverse','Belt turns round'],dark:['Lights out','Only the ring stays lit'],candle:['Candlelight','Belt and ring go dark, so remember the plates'],fast:['Speed up','Belt and music run faster'],slow:['Slow down','Belt and music drag'],beat:['Beat change',METERS.map(x=>x.name).join(', ')+' for a while']};
+const SPECIAL={...Object.fromEntries(Object.entries(DRINK).map(([k,n])=>[k,[n,'Closest tap gains a life']])),drink:['Extra life',''],gari:['Ginger','Changes the melody'],wasabi:['Wasabi','Closest tap wins'],swap:['Colour swap','New colours for all'],rev:['Reverse','Belt turns round'],dark:['Lights out','Only the ring stays lit'],candle:['Candlelight','Only the bends stay lit, so remember the plates'],fast:['Speed up','Belt and music run faster'],slow:['Slow down','Belt and music drag'],beat:['Beat change',METERS.map(x=>x.name).join(', ')+' for a while']};
 const SIGN={sound:'Sound on',candle:'Candle',heart:'Love',bubble:'Bubble',bang:'Alarm',what:'Puzzled',drop:'Sweat',spark:'Sparkle',note:'Music',vein:'Anger',turn:'Turning',blob:'Paint',back:'Turn back',wisp:'Ghost flame',eyes:'Watching eyes',moon:'Moon',flame:'Flame',wind:'Speed',metro:'Metronome',car:'Racing car',zzz:'Sleepy',snail:'Snail',spiral:'Dizzy'};
 const since=f=>{let n=1;while(n<20&&!f(n))n++;return n>1?'From round '+n:''};
 const borrow=(c,l,fn)=>{const g0=g,l0=L;g=c;if(l)L=l;try{fn()}finally{g=g0;L=l0}};
@@ -1672,6 +1697,7 @@ function exhibits(){ // [title, layout, [[name, note, draw(c,w,h,t), moves?]]]
     ['Plates','',[...NAME.map((n,i)=>[n,since(r=>pal(r).includes(i)),mid(112,c=>plateArt(c,[i]))]),['Two colours','Both players tap',mid(112,c=>plateArt(c,[0,3]))],['Three colours','From round 3',mid(112,c=>plateArt(c,[1,2,4]))],['Rainbow','Four colours at once',mid(112,c=>plateArt(c,[0,1,2,3]))]]],
     ['Special plates','',Object.keys(POWER).map(k=>[SPECIAL[k]?.[0]||k,(SPECIAL[k]?.[1]||'')+(FIRST[DRINK[k]?'drink':k]?'. From round '+FIRST[DRINK[k]?'drink':k]:''),mid(150,(c,t)=>{c.lineWidth=3;c.strokeStyle=INK;c.fillStyle=GLOW[k]||'#fffaf0';star(c,0,0,70,t*1.4,9,.72);c.fill();c.stroke();plateArt(c,[k==='gari'?GARI:k==='wasabi'?WASA:DRINK[k]?CUP:3]);c.scale(.86,.86);POWER[k](c)}),1]).concat([['Double trouble','Two effects at once. From round '+TROUBLE,mid(150,(c,t)=>{c.lineWidth=3;c.strokeStyle=INK;for(const[f,R,u]of[['#ff5f3a',74,-1],['#fffaf0',63,1]]){c.fillStyle=f;star(c,0,0,R,t*1.4*u,9,.72);c.fill();c.stroke()}c.save();c.scale(.92,.92);plateArt(c,[3]);duo(c,'fast','rev');c.restore()}),1]])],
     ...Object.entries(CREW).map(([id,n])=>['Chef '+n,'',Object.keys(MOODS).map(k=>[MOODS[k],'',(c,w,h,t)=>{c.fillStyle=id==='ten'?'#ffe0a6':'#ffb48a';c.fillRect(0,0,w,h);chef(c,w/2,h*.5,w/165,t*1.6,k,id)},1])]),
+    ['Difficulty','',Object.keys(MODES).map(k=>[MODES[k].name,MODES[k].note,mid(112,c=>MOTIF[k](c))])],
     ['Player areas','wide',[['One colour','Rounds 1 to '+(DOUBLE_FROM-1),me([0])],['Two colours','From round '+DOUBLE_FROM,me([2,4])],['Three colours','After losing a wasabi race',me([3,1],5)]].map(([n,o,p])=>[n,o,(c,w,h,t)=>borrow(c,null,()=>zone(p,{x:0,y:0,w,h,r:0},t,t*2))])],
     ['Shinkansen','wide strip',[['Bonus time train','Crosses the screen, then rides the belt',(c,w,h,t)=>{c.fillStyle='#8fd6f2';c.fillRect(0,0,w,h);for(let i=0;i<14;i++){c.fillStyle=i%3?'#fffaf0':COL[3];c.fillRect((((i*.27-(calm?0:t*1.2))%1.5)+1.5)%1.5*w-w*.25,h*((i*.618)%1),w*.2,3)}borrow(c,null,()=>trainSide(w*.93,h*.52+(calm?0:Math.sin(t*22)*.7),h*.5,w*.86))},1]]],
     ['Effects','wide',Object.keys(SHOW).map(k=>[SPECIAL[k]?.[0]||(k==='bonus'?'Bonus time':k),(BOOM[k]||[]).join('  '),(c,w,h,t)=>borrow(c,mini(w,h),()=>{belt(c,w,h);const a=calm?1:t%2.6;SHOW[k](a,clamp(a*6,0,1)*clamp((2.6-a)*4,0,1),2,L.m);chef(c,w/2,h*.5,h/190,t*1.6,FACE[k]||'happy')}),1])],
@@ -1699,7 +1725,7 @@ $('full').addEventListener('click',toggleFull);
 $('more').addEventListener('click',()=>fold($('extras').hidden));
 $('noExtras').addEventListener('click',()=>{fold(false);$('more').focus()});
 $('extras').addEventListener('click',e=>{if(e.target===$('extras'))fold(false)});
-$('fromDn').addEventListener('click',()=>from(G.from-1));$('fromUp').addEventListener('click',()=>from(G.from+1));setHard(false);
+$('fromDn').addEventListener('click',()=>from(G.from-1));$('fromUp').addEventListener('click',()=>from(G.from+1));for(const d of document.querySelectorAll('#diff button'))d.append(motif(d.dataset.mode,38));setMode('ume');
 $('toRoom').addEventListener('click',openRoom);$('toGallery').addEventListener('click',openGallery);
 for(const x of['roomX','galX'])$(x).addEventListener('click',()=>{G.room.on=false;frames=[];look?.disconnect();menu()});
 
@@ -1716,7 +1742,7 @@ for(const n of['gesturestart','contextmenu','dblclick'])document.addEventListene
 addEventListener('keydown',e=>{if(e.repeat)return;if(e.key==='Escape'){if(!$('extras').hidden)return fold(false);if(G.state==='room'||G.state==='gallery')return menu();return pause()}if(G.state!=='play'&&G.state!=='join')return;if(G.froz!=null)return;
   const i=e.code==='Space'&&G.n===1?0:'1234'.indexOf(e.key);if(i>=0){e.preventDefault();tap(i,e.timeStamp)}});
 for(let i=1;i<5;i++)$('p'+i).addEventListener('click',e=>{e.currentTarget.blur();join(i)});
-$('diff').addEventListener('click',e=>{const d=e.target.closest('button');if(!d)return;d.blur();setHard(!!d.dataset.hard)});
+$('diff').addEventListener('click',e=>{const d=e.target.closest('button');if(!d)return;d.blur();setMode(d.dataset.mode)});
 $('hud').addEventListener('click',e=>{e.currentTarget.blur();G.state==='join'?menu():pause()});
 $('resume').addEventListener('click',resume);
 $('quit').addEventListener('click',()=>{G.res=null;G.cd=0;menu()});
